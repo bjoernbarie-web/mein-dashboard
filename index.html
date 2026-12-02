@@ -22,11 +22,6 @@
     </div>
   </header>
 
-  <section class="markets" aria-labelledby="marketHeading">
-    <div class="section-head"><h2 id="marketHeading">Märkte</h2><button id="marketRefresh" class="secondary">Aktualisieren</button></div>
-    <div id="marketGrid" class="market-grid"></div>
-  </section>
-
   <div class="layout">
     <section class="calendar">
       <div class="section-head"><h2>Kalender</h2><button id="connectCal">Google verbinden</button></div>
@@ -37,26 +32,10 @@
 
     <div class="workspace">
       <section>
-        <div class="section-head"><h2>Aufgaben in Notion</h2><button id="connectNotion" class="secondary">Verbinden</button></div>
-        <p id="notionStatus" class="muted" role="status">Notion ist getrennt.</p>
-        <form id="notionTasksForm" hidden>
-          <input name="text" required maxlength="2000" placeholder="Neue Aufgabe" aria-label="Neue Notion-Aufgabe">
-          <button>Hinzufügen</button>
-        </form>
-        <ul id="notionTasks"></ul>
-        <details><summary>Lokale Aufgaben</summary>
-          <form id="tasksForm"><input type="text" required placeholder="Neue Aufgabe" aria-label="Neue lokale Aufgabe"><button>Hinzufügen</button></form>
-          <ul id="tasks"></ul>
-        </details>
-      </section>
-
-      <section>
-        <div class="section-head"><h2>Notizen in Notion</h2></div>
-        <form id="notesForm" hidden>
-          <textarea name="text" required maxlength="2000" rows="3" placeholder="Neue Notiz" aria-label="Neue Notiz"></textarea>
-          <button>Speichern</button>
-        </form>
-        <ul id="notes"></ul>
+        <div class="section-head"><h2>Meine Aufgaben</h2></div>
+        <p class="muted">Lokal auf diesem Gerät gespeichert</p>
+        <form id="tasksForm"><input type="text" required placeholder="Neue Aufgabe" aria-label="Neue lokale Aufgabe"><button>Hinzufügen</button></form>
+        <ul id="tasks"></ul>
       </section>
 
       <section>
