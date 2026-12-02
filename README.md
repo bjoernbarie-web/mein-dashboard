@@ -1,39 +1,52 @@
 # Mein Dashboard
 
-Das Dashboard zeigt eine Kalenderwoche, Notion-Aufgaben und -Notizen, eine lokale Einkaufsliste, Marktwerte und das Wetter am eigenen Standort. Vorhandene lokale Aufgaben sind im Abschnitt **Lokale Aufgaben** verfügbar.
+Das Dashboard läuft statisch unter [GitHub Pages](https://bjoernbarie-web.github.io/mein-dashboard/). Kalender, Wetter, Aufgaben und Einkaufsliste funktionieren dort direkt. Die lokalen Listen verwenden weiterhin die Browser-Speicherschlüssel `tasks` und `shopping`. Auf der bestehenden Adresse bleiben die vorhandenen Einträge im selben Browserprofil verfügbar.
 
-## Start
+## Kalender und Wetter
 
-Mit Node.js 24 oder neuer und ohne zusätzliche Pakete:
+Über **Google verbinden** den Hauptkalender und die in Google Kalender eingeblendeten Kalender laden. Der Familienkalender muss dort bereits abonniert und eingeblendet sein. Der Zugriff ist lesend. Der Wochenwechsel berücksichtigt Serientermine und die Browserzeitzone. Die bestehende Google-OAuth-Client-ID bleibt in Gebrauch. Bei einem neuen Host dessen Origin in der Google Cloud Console zu den autorisierten JavaScript-Quellen hinzufügen.
 
-```sh
-node server.mjs
-```
+Über **Meinen Standort verwenden** den Standort im Browser freigeben. Open-Meteo erhält für die Wetterabfrage auf zwei Nachkommastellen gerundete Koordinaten.
 
-Der Server verwendet standardmäßig Port 3000. Für eine dauerhafte Bereitstellung einen Node.js-Host mit HTTPS und ausgehendem HTTPS-Zugriff verwenden. GitHub Pages kann HTML, CSS und JavaScript ausliefern. Die Routen für Marktwerte und Notion benötigen den Node.js-Server.
+## Optionale API auf Cloudflare Workers Free
 
-### Bestehende GitHub-Pages-Adresse verwenden
+GitHub Pages liefert weiterhin das Frontend aus. Marktwerte und Notion nutzen den Worker aus `api.mjs`, sobald seine öffentliche HTTPS-Origin im Meta-Tag `dashboard-api-origin` in `index.html` gesetzt ist. Die Origin hat keinen Pfad. Solange das Meta-Tag leer ist, zeigt GitHub Pages die API-Bereiche als noch nicht eingerichtet an.
 
-Das Frontend kann auf GitHub Pages bleiben und einen separaten HTTPS-Server verwenden. Dazu die API-Origin (zum Beispiel `https://api.example.org`, ohne Pfad und abschließenden Schrägstrich) in `index.html` als Inhalt des Meta-Tags `dashboard-api-origin` eintragen. Auf dem Server `DASHBOARD_WEB_ORIGIN=https://bjoernbarie-web.github.io` setzen. Die Google-Anmeldung läuft damit weiterhin über dieselbe Browser-Origin und die lokalen Listen behalten ihre Daten. Bei einer gemeinsamen Bereitstellung von Frontend und API bleibt das Meta-Tag leer.
+[Workers Free](https://developers.cloudflare.com/workers/platform/limits/) erlaubt 100.000 eingehende Anfragen pro Tag, 10 ms CPU-Zeit und 50 externe Subrequests pro Aufruf. Marktwerte werden auf Abruf geladen und 60 Sekunden im laufenden Worker und bis zu 60 Sekunden im Browser zwischengespeichert. Die Marktabfrage macht fünf externe Abrufe, die Notion-Liste höchstens zehn. Bei ausgeschöpftem Free-Kontingent können die API-Karten vorübergehend ausfallen. Kalender, Wetter und lokale Listen laufen unabhängig weiter. Ein kostenloser Cloudflare-Account mit eingerichteter `workers.dev`-Subdomain genügt. Die Konfiguration verwendet weder geplante Aufrufe noch Speicherprodukte oder kostenpflichtige Funktionen.
 
-Falls der Node.js-Host einen ausgehenden Proxy und eine eigene Zertifizierungsstelle erfordert, kann Node mit `NODE_USE_ENV_PROXY=1` und dem Pfad zur vertrauenswürdigen Zertifizierungsstelle in `NODE_EXTRA_CA_CERTS` gestartet werden.
+1. Im Cloudflare-Konto **Workers Free** verwenden. Im Repository mit `npx wrangler login` anmelden und mit `npx wrangler deploy` bereitstellen. Die CORS-Origin für die bestehende GitHub-Pages-Adresse steht in `wrangler.toml`.
+2. Falls Notion eingerichtet werden soll, die unten beschriebenen Worker-Secrets hinterlegen.
+3. Die ausgegebene HTTPS-Origin in `index.html` setzen und diese Änderung auf GitHub Pages veröffentlichen.
 
-## Google Kalender
+## Private Notion-Seite
 
-Die vorhandene Google-OAuth-Client-ID bleibt in Gebrauch. Bei einem neuen Host dessen Origin in der Google Cloud Console unter **Autorisierte JavaScript-Quellen** für diesen Client ergänzen. Das Dashboard ruft den Hauptkalender und die in Google Kalender eingeblendeten Kalender mit Lesezugriff ab. Serientermine werden für die angezeigte Woche aufgelöst. Die Kalenderwoche und Uhrzeiten richten sich nach der Zeitzone des Browsers.
+Nach Zustimmung für diesen Zugriff eine dedizierte private Seite auswählen und ausschließlich diese Seite mit einer internen Notion-Integration verbinden. Der Integration die Inhaltsrechte **Lesen**, **Einfügen** und **Aktualisieren** geben. Zugriff auf Nutzerinformationen und Kommentare ist entbehrlich. Notion kann Seitenfreigaben an Unterseiten vererben. Die API arbeitet nur mit direkten Blöcken der konfigurierten Seite, daher am besten eine Seite ohne Unterseiten verwenden.
 
-## Notion
+Die Werte einzeln mit `npx wrangler secret put NAME` hinterlegen.
 
-Eine private Notion-Seite für das Dashboard anlegen oder auswählen und mit einer internen Integration teilen. Die Integration benötigt Berechtigungen zum Lesen, Einfügen und Aktualisieren von Inhalten. Auf dem Server diese Umgebungsvariablen setzen:
-
-| Variable | Wert |
+| Secret | Wert |
 | --- | --- |
 | `NOTION_TOKEN` | Token der internen Integration |
 | `NOTION_PAGE_ID` | ID der freigegebenen Seite |
-| `DASHBOARD_ACCESS_CODE` | Zufälliger Zugangscode mit mindestens 24 Zeichen, etwa mit `openssl rand -hex 32` erzeugt |
+| `DASHBOARD_ACCESS_CODE` | 64 zufällige Hex-Zeichen, erzeugt mit `openssl rand -hex 32` |
 
-Den Server neu starten und im Dashboard unter **Aufgaben in Notion → Verbinden** den Zugangscode eingeben. Direkte Notion-To-do-Blöcke erscheinen als Aufgaben und direkte Absätze als Notizen. Neue Aufgaben, abgehakte Aufgaben und neue Notizen werden auf derselben Seite gespeichert. Der Notion-Token bleibt auf dem Server. Der Zugangscode bleibt im Arbeitsspeicher des Browsers bis zum Neuladen der Seite.
+Im Dashboard unter **Aufgaben in Notion → Verbinden** den Zugangscode eingeben. Er bleibt bis zum Trennen oder Neuladen im Browser-Arbeitsspeicher. Notion-Token und Seiten-ID bleiben serverseitig. CORS erlaubt die konfigurierte Browser-Origin. Jede Notion-Anfrage benötigt zusätzlich den Zugangscode.
 
-## Datenquellen
+Direkte To-do-Blöcke erscheinen als Aufgaben, direkte Absätze als Notizen. Das Dashboard kann Aufgaben anlegen und abhaken sowie Notizen anlegen und als Klartext bearbeiten. Der Worker prüft vor Änderungen, ob der betreffende Block direkt zur freigegebenen Seite gehört. Die Übersicht liest bis zu 1.000 direkte Blöcke. Die lokalen Listen bleiben unabhängig von Notion.
 
-DAX, MSCI World und Dow Jones verwenden die angezeigten Indexstände von finanzen.net. Gold API liefert den Goldpreis in USD pro Feinunze. Der Schätzwert für 20 g Feingold verwendet den zuletzt verfügbaren EZB-Referenzkurs von Frankfurter sowie 31,1034768 g pro Feinunze. Die Karten zeigen den Zeitstempel der Datenquelle. Marktwerte werden serverseitig eine Minute zwischengespeichert. Open-Meteo liefert das Wetter nach Freigabe des Browserstandorts.
+## Marktwerte
+
+DAX, MSCI World und Dow Jones verwenden die Indexstände und Berliner Zeitstempel von finanzen.net. Gold API liefert den Goldpreis in USD pro Feinunze mit eigenem Aktualisierungszeitpunkt. Für den EUR-Schätzwert von 20 g Feingold verwendet das Dashboard außerdem den zuletzt veröffentlichten EZB-Referenzkurs von Frankfurter und 31,1034768 g je Feinunze. Die Goldkarten zeigen den Goldzeitpunkt in der Browserzeitzone. Die EUR-Karte nennt zusätzlich das Veröffentlichungsdatum des Wechselkurses. An handelsfreien Tagen kann sich der angezeigte Stand auf den letzten Handelstag beziehen. Ist eine Quelle nicht erreichbar, können die anderen Kurse weiterhin erscheinen.
+
+## Lokal starten und testen
+
+Mit Node.js 24 oder neuer und ohne App-Abhängigkeiten:
+
+```sh
+node server.mjs
+node --test
+```
+
+Das Dashboard ist unter `http://localhost:3000` erreichbar. Der lokale Server verwendet dieselbe API wie der Worker und stellt nur die Frontend-Dateien bereit. Notion ist ohne die drei privaten Umgebungsvariablen deaktiviert. Für die automatisierten API-Tests werden simulierte Quellen verwendet.
+
+Für die Abnahme auf einem iPad die veröffentlichte URL in Safari öffnen. Mit dem eigenen Google-Konto verbinden, einen Termin im Haupt- und Familienkalender abgleichen und eine Woche vor- und zurückblättern. Aufgaben und Einkaufsliste ändern und nach dem Neuladen prüfen. Für Wetter den Standort freigeben. Nach Freigabe und Einrichtung von Notion je einen Testeintrag anlegen, die Aufgabe abhaken, die Notiz bearbeiten und beides nach erneutem Laden in Notion bestätigen.

@@ -1,0 +1,8 @@
+name = "mein-dashboard-api"
+main = "api.mjs"
+compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false
+
+[vars]
+DASHBOARD_WEB_ORIGIN = "https://bjoernbarie-web.github.io"
