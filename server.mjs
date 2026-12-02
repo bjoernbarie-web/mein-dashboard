@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 
-const { NOTION_TOKEN, NOTION_PAGE_ID, DASHBOARD_ACCESS_CODE, PORT = 3000 } = process.env;
+const { NOTION_TOKEN, NOTION_PAGE_ID, DASHBOARD_ACCESS_CODE, DASHBOARD_WEB_ORIGIN, PORT = 3000 } = process.env;
 const notionConfigured = NOTION_TOKEN && NOTION_PAGE_ID && DASHBOARD_ACCESS_CODE?.length >= 24;
 const staticFiles = new Map([
   ['/', ['index.html', 'text/html']], ['/index.html', ['index.html', 'text/html']],
@@ -137,6 +137,19 @@ async function handleNotion(req, res) {
 createServer(async (req, res) => {
   try {
     const { pathname } = new URL(req.url, 'http://localhost');
+    if (['/api/notion', '/api/markets'].includes(pathname) && DASHBOARD_WEB_ORIGIN) {
+      res.setHeader('Vary', 'Origin');
+      if (req.headers.origin === DASHBOARD_WEB_ORIGIN) {
+        res.setHeader('Access-Control-Allow-Origin', DASHBOARD_WEB_ORIGIN);
+        if (req.method === 'OPTIONS') {
+          res.writeHead(204, {
+            'Access-Control-Allow-Methods': pathname === '/api/notion' ? 'GET, POST, PATCH' : 'GET',
+            'Access-Control-Allow-Headers': 'Authorization, Content-Type'
+          });
+          return res.end();
+        }
+      }
+    }
     if (pathname === '/api/notion') return await handleNotion(req, res);
     if (req.method !== 'GET') return send(res, 405, { error: 'Methode nicht erlaubt' });
     if (pathname === '/api/markets') return send(res, 200, await markets());

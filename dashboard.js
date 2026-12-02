@@ -1,3 +1,5 @@
+const apiOrigin = document.querySelector('meta[name="dashboard-api-origin"]').content;
+const apiUrl = path => new URL('/api/' + path, apiOrigin || location.origin);
 const byId = id => document.getElementById(id);
 const dayFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
 const shortDate = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'short' });
@@ -154,7 +156,7 @@ async function loadQuotes() {
   const button = byId('marketRefresh');
   button.disabled = true;
   try {
-    const response = await fetch('api/markets', { signal: AbortSignal.timeout(12000) });
+    const response = await fetch(apiUrl('markets'), { signal: AbortSignal.timeout(12000) });
     if (!response.ok) throw new Error();
     renderQuotes(await response.json());
   } catch {
@@ -212,7 +214,7 @@ byId('weatherButton').onclick = () => {
 
 let notionAccess;
 async function notion(method = 'GET', body) {
-  const response = await fetch('api/notion', {
+  const response = await fetch(apiUrl('notion'), {
     method,
     headers: { Authorization: 'Bearer ' + notionAccess, 'Content-Type': 'application/json' },
     body: body && JSON.stringify(body)

@@ -10,7 +10,11 @@ Mit Node.js 24 oder neuer und ohne zusätzliche Pakete:
 node server.mjs
 ```
 
-Der Server verwendet standardmäßig Port 3000. Für eine dauerhafte Bereitstellung einen Node.js-Host mit HTTPS und ausgehendem HTTPS-Zugriff verwenden. GitHub Pages kann HTML, CSS und JavaScript ausliefern. Die Routen für Marktwerte und Notion benötigen den Node.js-Server auf derselben Origin.
+Der Server verwendet standardmäßig Port 3000. Für eine dauerhafte Bereitstellung einen Node.js-Host mit HTTPS und ausgehendem HTTPS-Zugriff verwenden. GitHub Pages kann HTML, CSS und JavaScript ausliefern. Die Routen für Marktwerte und Notion benötigen den Node.js-Server.
+
+### Bestehende GitHub-Pages-Adresse verwenden
+
+Das Frontend kann auf GitHub Pages bleiben und einen separaten HTTPS-Server verwenden. Dazu die API-Origin (zum Beispiel `https://api.example.org`, ohne Pfad und abschließenden Schrägstrich) in `index.html` als Inhalt des Meta-Tags `dashboard-api-origin` eintragen. Auf dem Server `DASHBOARD_WEB_ORIGIN=https://bjoernbarie-web.github.io` setzen. Die Google-Anmeldung läuft damit weiterhin über dieselbe Browser-Origin und die lokalen Listen behalten ihre Daten. Bei einer gemeinsamen Bereitstellung von Frontend und API bleibt das Meta-Tag leer.
 
 Falls der Node.js-Host einen ausgehenden Proxy und eine eigene Zertifizierungsstelle erfordert, kann Node mit `NODE_USE_ENV_PROXY=1` und dem Pfad zur vertrauenswürdigen Zertifizierungsstelle in `NODE_EXTRA_CA_CERTS` gestartet werden.
 
