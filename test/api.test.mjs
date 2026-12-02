@@ -53,7 +53,7 @@ test('paginates Notion, adds tasks and notes, and edits only direct blocks of th
     assert.equal(url.origin, 'https://api.notion.com');
     assert.equal(options.headers.Authorization, 'Bearer test-token');
     assert.equal(options.headers['Notion-Version'], '2026-03-11');
-    assert.equal(options.redirect, 'error');
+    assert.equal(options.redirect, 'manual');
     const id = url.pathname.split('/')[3];
     if (url.pathname.endsWith('/children')) {
       assert.equal(id, pageId);
@@ -107,6 +107,9 @@ test('limits Notion pagination and keeps upstream error details private', async 
   const limited = await request('notion');
   assert.equal(limited.status, 502);
   assert.doesNotMatch(await limited.text(), /private|test-token/);
+  upstream.mock.mockImplementation(async () => Response.redirect('https://different.example/', 302));
+  assert.equal((await request('notion')).status, 502);
+  assert.equal(upstream.mock.callCount(), 12);
 });
 
 test('provides available quotes, source timestamps, gold conversion and caching during partial failure', async t => {

@@ -46,7 +46,7 @@ async function markets() {
 async function notion(env, path, method = 'GET', body) {
   const response = await upstream('https://api.notion.com/v1/' + path, {
     method,
-    redirect: 'error',
+    redirect: 'manual',
     headers: {
       Authorization: 'Bearer ' + env.NOTION_TOKEN,
       'Notion-Version': '2026-03-11',
