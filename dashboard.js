@@ -1,5 +1,10 @@
-const apiOrigin = document.querySelector('meta[name="dashboard-api-origin"]').content;
-const apiUrl = path => new URL('/api/' + path, apiOrigin || location.origin);
+const configuredApi = document.querySelector('meta[name="dashboard-api-origin"]').content.trim();
+const isPages = location.hostname === 'bjoernbarie-web.github.io';
+const apiUrl = path => {
+  const base = new URL(configuredApi || location.origin);
+  if (configuredApi && base.protocol !== 'https:') throw new Error('Die Dashboard-API benötigt HTTPS.');
+  return new URL('/api/' + path, base);
+};
 const byId = id => document.getElementById(id);
 const dayFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
 const shortDate = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'short' });
@@ -28,7 +33,10 @@ async function googlePages(path, params, token) {
 }
 
 function renderWeek(start, events) {
-  byId('weekLabel').textContent = shortDate.formatRange(start, addDays(start, 6));
+  const end = addDays(start, 6);
+  byId('weekLabel').textContent = shortDate.formatRange
+    ? shortDate.formatRange(start, end)
+    : shortDate.format(start) + ' – ' + shortDate.format(end);
   const days = Array.from({ length: 7 }, (_, index) => {
     const date = addDays(start, index);
     const next = addDays(date, 1);
@@ -129,6 +137,53 @@ byId('connectCal').onclick = () => {
 loadWeek();
 
 const number = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
+const quoteLabels = [
+  ['dax', 'DAX'], ['world', 'MSCI World'], ['dow', 'Dow Jones'],
+  ['gold', 'Gold · USD/Feinunze'], ['gold20', '20 g Gold · Schätzwert']
+];
+function renderQuotes(quotes = {}, unavailable = 'Momentan nicht verfügbar') {
+  byId('marketGrid').replaceChildren(...quoteLabels.map(([key, label]) => {
+    const tile = document.createElement('div');
+    tile.className = 'quote';
+    const name = document.createElement('span');
+    const value = document.createElement('strong');
+    const detail = document.createElement('small');
+    const quote = quotes[key];
+    name.textContent = label;
+    value.textContent = quote ? number.format(quote.value) + (quote.currency === 'EUR' ? ' €' : quote.currency === 'USD' ? ' USD' : ' Punkte') : '–';
+    detail.textContent = quote
+      ? quote.source + ' · ' + (quote.berlinTime
+        ? quote.berlinTime.slice(8, 10) + '.' + quote.berlinTime.slice(5, 7) + '. · ' + quote.berlinTime.slice(11, 16) + ' Berlin'
+        : shortDate.format(new Date(quote.time)) + ' · ' + timeFormat.format(new Date(quote.time)) + ' Ortszeit')
+      : Object.hasOwn(quotes, key) ? unavailable : 'Wird geladen …';
+    tile.append(name, value, detail);
+    return tile;
+  }));
+}
+async function loadQuotes() {
+  const button = byId('marketRefresh');
+  button.disabled = true;
+  try {
+    const response = await fetch(apiUrl('markets'), { signal: AbortSignal.timeout(12000) });
+    if (!response.ok) throw new Error();
+    renderQuotes(await response.json());
+  } catch {
+    renderQuotes(Object.fromEntries(quoteLabels.map(([key]) => [key, null])));
+  } finally {
+    button.disabled = false;
+  }
+}
+if (isPages && !configuredApi) {
+  renderQuotes(Object.fromEntries(quoteLabels.map(([key]) => [key, null])), 'API noch nicht eingerichtet');
+  byId('marketRefresh').disabled = true;
+  byId('connectNotion').disabled = true;
+  byId('notionStatus').textContent = 'Notion ist noch nicht eingerichtet.';
+} else {
+  renderQuotes();
+  loadQuotes();
+  byId('marketRefresh').onclick = loadQuotes;
+}
+
 function weatherLabel(code) {
   if (code === 0) return 'Klar';
   if (code <= 3) return 'Bewölkt';
@@ -172,3 +227,129 @@ byId('weatherButton').onclick = () => {
   }, { timeout: 10000, maximumAge: 300000 });
 };
 
+let notionAccess;
+let notionItems = { task: [], note: [] };
+let editingNote;
+const notesForm = byId('notesForm');
+
+function editNote(note) {
+  editingNote = note?.id;
+  notesForm.elements.text.value = note?.text || '';
+  byId('saveNote').textContent = note ? 'Änderung speichern' : 'Speichern';
+  byId('cancelNoteEdit').hidden = !note;
+  if (note) notesForm.elements.text.focus();
+}
+byId('cancelNoteEdit').onclick = () => editNote();
+
+async function notion(method = 'GET', body) {
+  const response = await fetch(apiUrl('notion'), {
+    method,
+    headers: { Authorization: 'Bearer ' + notionAccess, 'Content-Type': 'application/json' },
+    body: body && JSON.stringify(body),
+    cache: 'no-store',
+    redirect: 'error',
+    signal: AbortSignal.timeout(90000)
+  });
+  if (response.status === 401) {
+    disconnectNotion();
+    throw new Error('Zugangscode ungültig.');
+  }
+  if (response.status === 503) throw new Error('Notion ist noch nicht eingerichtet.');
+  if (response.status === 422) throw new Error('Die Notion-Seite enthält zu viele Blöcke.');
+  if (!response.ok) throw new Error('Notion-Anfrage fehlgeschlagen. Vor einem erneuten Speichern bitte neu laden.');
+  return response.json();
+}
+
+function renderNotion() {
+  for (const [kind, items] of Object.entries(notionItems)) {
+    const list = byId(kind === 'task' ? 'notionTasks' : 'notes');
+    list.replaceChildren(...items.map(item => {
+      const row = document.createElement('li');
+      row.classList.toggle('done', !!item.done);
+      if (kind === 'task') {
+        const check = document.createElement('input');
+        check.type = 'checkbox';
+        check.checked = item.done;
+        check.setAttribute('aria-label', item.text + ' als erledigt markieren');
+        check.onchange = () => notionAction(async () => {
+          const updated = await notion('PATCH', { id: item.id, done: check.checked });
+          notionItems.task = notionItems.task.map(task => task.id === item.id ? updated : task);
+        });
+        row.append(check);
+      }
+      const label = document.createElement('span');
+      label.textContent = item.text;
+      row.append(label);
+      if (kind === 'note') {
+        const edit = document.createElement('button');
+        edit.className = 'secondary';
+        edit.textContent = 'Bearbeiten';
+        edit.onclick = () => editNote(item);
+        row.append(edit);
+      }
+      return row;
+    }));
+  }
+}
+
+function disconnectNotion() {
+  notionAccess = undefined;
+  notionItems = { task: [], note: [] };
+  byId('connectNotion').textContent = 'Verbinden';
+  byId('disconnectNotion').hidden = byId('notionTasksForm').hidden = byId('notesForm').hidden = true;
+  byId('notionTasksForm').reset();
+  editNote();
+  byId('notionStatus').textContent = 'Notion ist getrennt.';
+  renderNotion();
+}
+
+async function notionAction(action) {
+  const status = byId('notionStatus');
+  const controls = document.querySelectorAll('#connectNotion, #disconnectNotion, #notionTasksForm button, #notesForm button, #notionTasks input, #notes button');
+  controls.forEach(control => { control.disabled = true; });
+  try {
+    await action();
+    status.textContent = 'Mit Notion verbunden';
+    return true;
+  } catch (error) {
+    status.textContent = error.message;
+    return false;
+  } finally {
+    controls.forEach(control => { control.disabled = false; });
+    renderNotion();
+  }
+}
+
+if (!isPages || configuredApi) {
+  byId('connectNotion').onclick = async () => {
+    const connected = !byId('disconnectNotion').hidden;
+    if (!connected) notionAccess = window.prompt('Zugangscode für das Dashboard')?.trim();
+    if (!notionAccess) return;
+    if (await notionAction(async () => { notionItems = await notion(); })) {
+      byId('connectNotion').textContent = 'Neu laden';
+      byId('disconnectNotion').hidden = byId('notionTasksForm').hidden = byId('notesForm').hidden = false;
+    } else if (!connected) {
+      notionAccess = undefined;
+    }
+  };
+  byId('disconnectNotion').onclick = disconnectNotion;
+  for (const [id, kind] of [['notionTasksForm', 'task'], ['notesForm', 'note']]) {
+    const form = byId(id);
+    form.onsubmit = async event => {
+      event.preventDefault();
+      const text = form.elements.text.value.trim();
+      if (!text) return;
+      const id = kind === 'note' && editingNote;
+      const saved = await notionAction(async () => {
+        if (id) {
+          const updated = await notion('PATCH', { id, text });
+          notionItems.note = notionItems.note.map(note => note.id === id ? updated : note);
+        } else {
+          notionItems[kind].push(await notion('POST', { text, kind }));
+        }
+      });
+      if (saved && kind === 'note') editNote();
+      if (saved && kind === 'task') form.reset();
+    };
+  }
+}
